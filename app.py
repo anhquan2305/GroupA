@@ -1,8 +1,6 @@
-from io import BytesIO
 import pandas as pd
 import streamlit as st
 import plotly.express as px
-import qrcode
 
 st.set_page_config(
     page_title="Trợ lý dinh dưỡng học đường",
@@ -27,6 +25,7 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"] {
     color: #0f2537 !important;
 }
 
+/* Hỗ trợ Safe Area cho tai thỏ / Dynamic Island & thanh Home trên iPhone */
 .block-container {
     max-width: 1180px !important;
     padding-top: calc(1rem + env(safe-area-inset-top)) !important;
@@ -35,6 +34,7 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"] {
     padding-right: max(1rem, env(safe-area-inset-right)) !important;
 }
 
+/* Ẩn Sidebar mặc định để ưu tiên thanh điều hướng ngang thân thiện ngón cái trên điện thoại */
 section[data-testid="stSidebar"], button[data-testid="collapsedControl"] {
     display: none !important;
 }
@@ -47,12 +47,14 @@ div[data-baseweb="select"] > div {
     min-height: 44px !important;
 }
 
+/* Tăng kích thước nút +/- trên ô nhập số để dễ bấm trên cảm ứng */
 button[data-testid="stNumberInputStepDown"],
 button[data-testid="stNumberInputStepUp"] {
     min-width: 44px !important;
     min-height: 44px !important;
 }
 
+/* Hero Banner gọn gàng, sắc nét trên màn hình dọc */
 .hero {
     position: relative;
     overflow: hidden;
@@ -98,6 +100,7 @@ button[data-testid="stNumberInputStepUp"] {
     color: #e0f2fe;
 }
 
+/* Thanh điều hướng dạng viên thuốc (Segmented Pills) dễ chạm trên iOS */
 div[data-testid="stRadio"] > div[role="radiogroup"] {
     display: flex !important;
     flex-direction: row !important;
@@ -125,6 +128,7 @@ div[data-testid="stRadio"] > div[role="radiogroup"] > label {
     color: #1e3a5f !important;
     transition: all 0.15s ease !important;
 }
+/* Ẩn chấm tròn radio mặc định để trông giống nút tab mobile */
 div[data-testid="stRadio"] > div[role="radiogroup"] > label > div:first-child {
     display: none !important;
 }
@@ -200,6 +204,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     box-shadow: 0 4px 12px rgba(15, 37, 55, 0.04) !important;
 }
 
+/* Nút bấm đạt chuẩn chiều cao cảm ứng 48px của iOS */
 .stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button {
     border-radius: 12px !important;
     font-weight: 700 !important;
@@ -219,11 +224,13 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25) !important;
 }
 
+/* Thanh trượt Slider to, dễ kéo bằng ngón tay */
 div[data-baseweb="slider"] div[role="slider"] {
     width: 24px !important;
     height: 24px !important;
 }
 
+/* Expander & Tabs dễ chạm trên di động */
 div[data-testid="stExpander"] summary {
     min-height: 46px !important;
     display: flex !important;
@@ -237,6 +244,7 @@ button[data-baseweb="tab"] {
     padding: 0.5rem 0.75rem !important;
 }
 
+/* Bảng dữ liệu hỗ trợ cuộn ngang mượt trên Safari iOS */
 div[data-testid="stDataFrame"] {
     border: 1px solid #d2dce6 !important;
     border-radius: 14px !important;
@@ -251,18 +259,6 @@ div[data-testid="stDataFrame"] {
     padding: 1rem !important;
 }
 
-/* Khung hiển thị ảnh QR căn giữa, bo góc và có viền trắng dễ quét trên camera iPhone */
-div[data-testid="stImage"] {
-    display: flex !important;
-    justify-content: center !important;
-}
-div[data-testid="stImage"] img {
-    border-radius: 14px !important;
-    border: 2px solid #d2dce6 !important;
-    background: #ffffff !important;
-    padding: 6px !important;
-}
-
 .footer {
     text-align: center;
     color: #526373;
@@ -273,7 +269,7 @@ div[data-testid="stImage"] img {
 </style>
 """, unsafe_allow_html=True)
 
-# Các hằng số và quy tắc xử lí được giữ nguyên hoàn toàn.
+# Các hằng số và quy tắc xử lí được giữ nguyên.
 COL_ID = "Mã HS"
 COL_HEIGHT = "Chiều cao (cm)"
 COL_WEIGHT = "Cân nặng (kg)"
@@ -346,21 +342,6 @@ def read_uploaded_file(uploaded_file):
     if name.endswith(".xls"): return pd.read_excel(uploaded_file,header=3)
     raise ValueError("Chỉ hỗ trợ tệp .csv, .xlsx hoặc .xls.")
 
-def generate_qr_png(payload: str, fill_color: str = "#0f2537") -> bytes:
-    """Tạo ảnh PNG mã QR cục bộ với độ sửa lỗi cao để camera iPhone nhận diện nhanh."""
-    qr = qrcode.QRCode(
-        version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=10,
-        border=2,
-    )
-    qr.add_data(payload)
-    qr.make(fit=True)
-    img = qr.make_image(fill_color=fill_color, back_color="#ffffff")
-    buf = BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
-
 def heading(title, subtitle):
     st.markdown(f'<div class="section">{title}</div><div class="sub">{subtitle}</div>',unsafe_allow_html=True)
 
@@ -392,7 +373,7 @@ if page == "🏠 Tổng quan":
     user_guide([
         "Nắm nhanh mục tiêu học tập của dự án qua 3 thẻ chức năng và hai tiêu chí quy ước.",
         "Chạm vào các thẻ điều hướng phía trên (**🧮 Tính cá nhân**, **📊 Khảo sát**, **📚 Kiến thức**) để chuyển nhanh giữa các tính năng.",
-        "Dùng **Mã QR mở nhanh trên điện thoại** bên dưới để chia sẻ đường dẫn ứng dụng cho bạn bè quét bằng Camera iPhone."
+        "Đọc kỹ lưu ý rằng tổng điểm 0–2 chỉ là quy ước thực hành dữ liệu của dự án, không phải thang đo sức khỏe."
     ])
     a, b, c = st.columns(3)
     for col, icon, title, desc in [
@@ -410,34 +391,11 @@ if page == "🏠 Tổng quan":
     st.success("Tổng điểm 0–2 là quy ước thực hành xử lí dữ liệu, không phải thang đo sức khỏe.")
     st.markdown("**Quy trình:** 1. Nhập dữ liệu → 2. Kiểm tra → 3. Xem thống kê, biểu đồ → 4. Tải kết quả.")
 
-    # Khối QR Code chia sẻ ứng dụng
-    st.markdown("### 📱 Mã QR chia sẻ ứng dụng")
-    with st.container(border=True):
-        st.caption("Nhập đường dẫn (URL) sau khi triển khai lên Streamlit Cloud để tạo mã QR cho các bạn quét bằng Camera iPhone/Safari.")
-        q_left, q_right = st.columns([1.4, 1])
-        with q_left:
-            app_url = st.text_input(
-                "Đường dẫn ứng dụng (URL)",
-                value="https://share.streamlit.io/",
-                placeholder="Dán link web của nhóm tại đây..."
-            )
-            clean_url = app_url.strip() or "https://share.streamlit.io/"
-            qr_app_bytes = generate_qr_png(clean_url, fill_color="#0b3b75")
-            st.download_button(
-                "⬇️ Tải ảnh QR mở ứng dụng (PNG)",
-                data=qr_app_bytes,
-                file_name="qr_tro_ly_dinh_duong.png",
-                mime="image/png",
-                use_container_width=True
-            )
-        with q_right:
-            st.image(qr_app_bytes, caption="Quét bằng Camera iPhone để mở trên Safari", width=190)
-
 elif page == "🧮 Tính cá nhân":
     heading("Tính toán cá nhân", "Thực hành công thức và quy tắc tính điểm của dự án.")
     user_guide([
-        "Nhập chiều cao, cân nặng và tần suất thói quen ăn uống rồi bấm **✨ Tính kết quả** để xem BMI tham khảo, điểm quy ước 0–2 và mã QR lưu kết quả.",
-        "Kéo thanh trượt ở **Giả lập thay đổi thói quen** để xem điểm biến đổi trực tiếp.",
+        "Nhập chiều cao, cân nặng và tần suất thói quen ăn uống rồi bấm **✨ Tính kết quả** để xem BMI tham khảo và điểm quy ước 0–2.",
+        "Kéo thanh trượt ở **Phòng thí nghiệm giả lập thay đổi thói quen** để xem điểm biến đổi trực tiếp.",
         "Bấm lưu **Kịch bản A** và **Kịch bản B** để đặt hai phương án thói quen và so sánh mức chênh lệch điểm."
     ])
     st.warning("BMI ở trẻ em và vị thành niên cần được diễn giải theo tuổi và giới bởi người có chuyên môn. Kết quả chỉ phục vụ học tập.")
@@ -472,31 +430,6 @@ elif page == "🧮 Tính cá nhân":
             st.info("Gợi ý: Thử giảm tần suất thức ăn nhanh/đồ uống có đường; ưu tiên nước lọc.")
         if total == 2:
             st.success("Thông điệp: Tiếp tục duy trì lựa chọn ăn uống đa dạng và cân bằng.")
-
-        # Mã QR tóm tắt kết quả ẩn danh (không chứa thông tin định danh cá nhân)
-        with st.expander("📲 Mã QR tóm tắt kết quả học tập (ẩn danh)"):
-            qr_summary_text = (
-                f"Tro ly dinh duong hoc duong (Nhom A)\n"
-                f"- BMI tham khao: {bmi}\n"
-                f"- Rau xanh/qua: {int(veg)} ngay/tuan ({vp}/1 diem)\n"
-                f"- Thuc an nhanh & do uong co duong: {int(combined)} lan/tuan ({cp}/1 diem)\n"
-                f"- Tong diem quy uoc: {total}/2 ({group})\n"
-                f"*Chi mang tinh tham khao hoc tap."
-            )
-            qr_res_bytes = generate_qr_png(qr_summary_text, fill_color="#14543f")
-            qr_c1, qr_c2 = st.columns([1, 1.4])
-            with qr_c1:
-                st.image(qr_res_bytes, caption="Quét để lưu ghi chú kết quả", width=180)
-            with qr_c2:
-                st.write("Mã QR chỉ chứa số liệu tổng hợp ẩn danh để bạn lưu nhanh vào Ghi chú trên iPhone, không lưu họ tên hay dữ liệu cá nhân.")
-                st.download_button(
-                    "⬇️ Tải ảnh QR kết quả (PNG)",
-                    data=qr_res_bytes,
-                    file_name="qr_ket_qua_ca_nhan.png",
-                    mime="image/png",
-                    use_container_width=True
-                )
-
         st.caption("Không dùng kết quả để đánh giá hoặc so sánh cá nhân. Xem thêm bảng tham chiếu BMI Việt Nam ở mục Kiến thức.")
 
     # Phòng thí nghiệm giả lập thay đổi thói quen (What-if Slider)
@@ -623,6 +556,7 @@ elif page == "📊 Khảo sát":
                     )
                     fig.update_yaxes(gridcolor="#e2effc", title=None)
                     fig.update_xaxes(title=None)
+                    # Tắt thanh công cụ phức tạp và khóa zoom kéo nhầm khi cuộn trang trên iPhone
                     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False, "staticPlot": False})
                 veg_sum = valid.groupby("Nhóm thói quen", dropna=False)[COL_VEG].sum().reset_index(name="Tổng ngày ăn rau")
                 st.markdown("#### Tổng số ngày ăn rau theo nhóm")
