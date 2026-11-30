@@ -593,8 +593,8 @@ elif page == "📚 Kiến thức":
         st.code(
             "BMI = cân nặng (kg) / (chiều cao (m) ** 2)\n"
             "Điểm rau = 1 nếu số ngày ăn rau >= 5; ngược lại = 0\n"
-            "Điểm tiêu chí gộp = 1 nếu số lần <= 1; ngược lại = 0\n"
-            "Tổng điểm = điểm rau + điểm tiêu chí gộp",
+            "Điểm thức ăn nhanh = 1 nếu số lần <= 1; ngược lại = 0\n"
+            "Tổng điểm = điểm rau + điểm thức ăn nhanh",
             language="python"
         )
         st.info("Các ngưỡng 5 ngày và 1 lần là quy ước học tập, không phải tiêu chuẩn y tế.")
