@@ -269,15 +269,37 @@ div[data-testid="stDataFrame"] {
 </style>
 """, unsafe_allow_html=True)
 
-# Các hằng số và quy tắc xử lí được giữ nguyên.
+# Các hằng số và quy tắc xử lí (hỗ trợ cả cấu trúc chuẩn và cấu trúc trong NHOM A1.xlsx)
 COL_ID = "Mã HS"
 COL_HEIGHT = "Chiều cao (cm)"
+COL_HEIGHT_M = "Chiều cao (m)"
 COL_WEIGHT = "Cân nặng (kg)"
 COL_VEG = "Số ngày ăn rau xanh, rau quả (ngày/tuần)"
 COL_COMBINED = "Số lần sử dụng thức ăn nhanh và đồ uống có đường (lần/tuần)"
+COL_COMBINED_ALT = "Số lần ăn thức ăn nhanh và đồ uống có đường (lần/tuần)"
 REQUIRED_COLUMNS = [COL_ID, COL_HEIGHT, COL_WEIGHT, COL_VEG, COL_COMBINED]
 VEG_TARGET_DAYS, COMBINED_MAX_TIMES = 5, 1
-VALID_RANGES = {COL_HEIGHT:(100,220), COL_WEIGHT:(20,150), COL_VEG:(0,7), COL_COMBINED:(0,30)}
+VALID_RANGES = {COL_HEIGHT: (100, 220), COL_WEIGHT: (20, 150), COL_VEG: (0, 7), COL_COMBINED: (0, 30)}
+
+def _normalize_input_columns(raw_df):
+    df = raw_df.copy()
+    df.columns = [str(c).strip() if c is not None else "" for c in df.columns]
+
+    rename_map = {}
+    if COL_HEIGHT not in df.columns and COL_HEIGHT_M in df.columns:
+        rename_map[COL_HEIGHT_M] = COL_HEIGHT
+    if COL_COMBINED not in df.columns and COL_COMBINED_ALT in df.columns:
+        rename_map[COL_COMBINED_ALT] = COL_COMBINED
+    if rename_map:
+        df = df.rename(columns=rename_map)
+
+    if COL_HEIGHT in df.columns:
+        h_num = pd.to_numeric(df[COL_HEIGHT], errors="coerce")
+        non_null = h_num.dropna()
+        if len(non_null) > 0 and non_null.max() <= 3.0:
+            df[COL_HEIGHT] = h_num * 100
+
+    return df
 
 def calculate_bmi(weight_kg, height_cm):
     if pd.isna(weight_kg) or pd.isna(height_cm) or height_cm <= 0 or weight_kg <= 0:
@@ -286,64 +308,79 @@ def calculate_bmi(weight_kg, height_cm):
 
 def validate_record(row):
     values = [row.get(c) for c in REQUIRED_COLUMNS]
-    if all(pd.isna(v) or str(v).strip()=="" for v in values):
+    if all(pd.isna(v) or str(v).strip() == "" for v in values):
         return "Chưa nhập dữ liệu"
     for col in REQUIRED_COLUMNS:
         value = row.get(col)
-        if pd.isna(value) or str(value).strip()=="":
+        if pd.isna(value) or str(value).strip() == "":
             return "Thiếu dữ liệu"
-    for col,(low,high) in VALID_RANGES.items():
-        try: value=float(row[col])
-        except (TypeError,ValueError): return "Kiểm tra lại giá trị"
-        if value < low or value > high: return "Kiểm tra lại giá trị"
-    for col in [COL_VEG,COL_COMBINED]:
-        if not float(row[col]).is_integer(): return "Kiểm tra lại giá trị"
+    for col, (low, high) in VALID_RANGES.items():
+        try:
+            value = float(row[col])
+        except (TypeError, ValueError):
+            return "Kiểm tra lại giá trị"
+        if pd.isna(value) or value < low or value > high:
+            return "Kiểm tra lại giá trị"
+    for col in [COL_VEG, COL_COMBINED]:
+        if not float(row[col]).is_integer():
+            return "Kiểm tra lại giá trị"
     return "Hợp lệ"
 
 def score_habit(veg_days, combined_times):
     if pd.isna(veg_days) or pd.isna(combined_times):
-        return None,None,None,"Chưa đủ dữ liệu để tính điểm"
-    vp=1 if veg_days>=VEG_TARGET_DAYS else 0
-    cp=1 if combined_times<=COMBINED_MAX_TIMES else 0
-    total=vp+cp
-    group="Thói quen tương đối tích cực" if total==2 else "Cần cải thiện thói quen"
-    return vp,cp,total,group
+        return None, None, None, "Chưa đủ dữ liệu để tính điểm"
+    vp = 1 if veg_days >= VEG_TARGET_DAYS else 0
+    cp = 1 if combined_times <= COMBINED_MAX_TIMES else 0
+    total = vp + cp
+    group = "Thói quen tương đối tích cực" if total == 2 else "Cần cải thiện thói quen"
+    return vp, cp, total, group
 
 def prepare_dataframe(raw_df):
-    missing=[c for c in REQUIRED_COLUMNS if c not in raw_df.columns]
-    if missing: raise ValueError("Thiếu cột bắt buộc: "+", ".join(missing))
-    df=raw_df[REQUIRED_COLUMNS].copy()
-    df[COL_ID]=df[COL_ID].astype("string").str.strip()
-    for col in [COL_HEIGHT,COL_WEIGHT,COL_VEG,COL_COMBINED]:
-        df[col]=pd.to_numeric(df[col],errors="coerce")
-    df["BMI (tham khảo)"]=df.apply(lambda r:calculate_bmi(r[COL_WEIGHT],r[COL_HEIGHT]),axis=1)
-    df["Kiểm tra dữ liệu"]=df.apply(validate_record,axis=1)
-    scored=df.apply(lambda r:score_habit(r[COL_VEG],r[COL_COMBINED]),axis=1)
-    df["Điểm rau xanh"]=[x[0] for x in scored]
-    df["Điểm tiêu chí gộp"]=[x[1] for x in scored]
-    df["Tổng điểm thói quen"]=[x[2] for x in scored]
-    df["Nhóm thói quen"]=[x[3] for x in scored]
+    norm_df = _normalize_input_columns(raw_df)
+    missing = [c for c in REQUIRED_COLUMNS if c not in norm_df.columns]
+    if missing:
+        raise ValueError("Thiếu cột bắt buộc: " + ", ".join(missing))
+    df = norm_df[REQUIRED_COLUMNS].copy()
+    df[COL_ID] = df[COL_ID].astype("string").str.strip()
+    for col in [COL_HEIGHT, COL_WEIGHT, COL_VEG, COL_COMBINED]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    df["BMI (tham khảo)"] = df.apply(lambda r: calculate_bmi(r[COL_WEIGHT], r[COL_HEIGHT]), axis=1)
+    df["Kiểm tra dữ liệu"] = df.apply(validate_record, axis=1)
+    scored = df.apply(lambda r: score_habit(r[COL_VEG], r[COL_COMBINED]), axis=1)
+    df["Điểm rau xanh"] = [x[0] for x in scored]
+    df["Điểm tiêu chí gộp"] = [x[1] for x in scored]
+    df["Tổng điểm thói quen"] = [x[2] for x in scored]
+    df["Nhóm thói quen"] = [x[3] for x in scored]
+
     def bmi_group(v):
-        if pd.isna(v): return "Chưa có BMI"
-        if v<16: return "Nhóm BMI minh họa 1"
-        if v<20: return "Nhóm BMI minh họa 2"
+        if pd.isna(v):
+            return "Chưa có BMI"
+        if v < 16:
+            return "Nhóm BMI minh họa 1"
+        if v < 20:
+            return "Nhóm BMI minh họa 2"
         return "Nhóm BMI minh họa 3"
-    df["Nhóm BMI minh họa"]=df["BMI (tham khảo)"].apply(bmi_group)
+
+    df["Nhóm BMI minh họa"] = df["BMI (tham khảo)"].apply(bmi_group)
     return df
 
 def make_csv_download(df):
     return df.to_csv(index=False).encode("utf-8-sig")
 
 def read_uploaded_file(uploaded_file):
-    name=uploaded_file.name.lower()
-    if name.endswith(".csv"): return pd.read_csv(uploaded_file)
+    name = uploaded_file.name.lower()
+    if name.endswith(".csv"):
+        return pd.read_csv(uploaded_file)
     if name.endswith(".xlsx"):
-        return pd.read_excel(uploaded_file,sheet_name="Du_lieu_khao_sat",header=3)
-    if name.endswith(".xls"): return pd.read_excel(uploaded_file,header=3)
+        xl = pd.ExcelFile(uploaded_file)
+        sheet = "Du_lieu_khao_sat" if "Du_lieu_khao_sat" in xl.sheet_names else xl.sheet_names[0]
+        return pd.read_excel(xl, sheet_name=sheet, header=3)
+    if name.endswith(".xls"):
+        return pd.read_excel(uploaded_file, header=3)
     raise ValueError("Chỉ hỗ trợ tệp .csv, .xlsx hoặc .xls.")
 
 def heading(title, subtitle):
-    st.markdown(f'<div class="section">{title}</div><div class="sub">{subtitle}</div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="section">{title}</div><div class="sub">{subtitle}</div>', unsafe_allow_html=True)
 
 def user_guide(steps):
     with st.expander("📖 Hướng dẫn sử dụng trang này"):
@@ -508,13 +545,13 @@ elif page == "🧮 Tính cá nhân":
 elif page == "📊 Khảo sát":
     heading("Phân tích dữ liệu khảo sát", "Tải dữ liệu từ Tệp (Files) trên iPhone, kiểm tra chất lượng và xem biểu đồ.")
     user_guide([
-        "Chuẩn bị tệp `.csv` (hàng 1 là tên cột) hoặc `.xlsx`/`.xls` (sheet `Du_lieu_khao_sat`, tiêu đề ở dòng 4) có đủ 5 cột bắt buộc.",
-        "Chạm **Browse files** để chọn tệp từ ứng dụng Tệp (Files) hoặc iCloud Drive trên iPhone.",
+        "Chuẩn bị tệp `.csv` (hàng 1 là tên cột) hoặc `.xlsx`/`.xls` (sheet `Du_lieu_khao_sat`, tiêu đề ở dòng 4; tự động nhận diện chiều cao `(m)` hoặc `(cm)` và tên cột khảo sát).",
+        "Chạm **Browse files** để chọn tệp (như `NHOM A1.xlsx`) từ ứng dụng Tệp (Files) hoặc iCloud Drive.",
         "Bấm **⬇️ Tải kết quả đã xử lí (CSV)** để lưu bảng kết quả về máy."
     ])
     with st.container(border=True):
         st.markdown("#### 📂 Tải dữ liệu khảo sát")
-        st.caption("Excel: đọc sheet Du_lieu_khao_sat, tiêu đề ở dòng 4. CSV: hàng đầu tiên là tên cột.")
+        st.caption("Excel: ưu tiên sheet Du_lieu_khao_sat, tiêu đề ở dòng 4 (tự quy đổi chiều cao m → cm nếu cần). CSV: hàng đầu tiên là tên cột.")
         uploaded = st.file_uploader("Chọn tệp Excel hoặc CSV", type=["xlsx", "xls", "csv"])
     if uploaded is not None:
         try:
@@ -556,7 +593,6 @@ elif page == "📊 Khảo sát":
                     )
                     fig.update_yaxes(gridcolor="#e2effc", title=None)
                     fig.update_xaxes(title=None)
-                    # Tắt thanh công cụ phức tạp và khóa zoom kéo nhầm khi cuộn trang trên iPhone
                     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False, "staticPlot": False})
                 veg_sum = valid.groupby("Nhóm thói quen", dropna=False)[COL_VEG].sum().reset_index(name="Tổng ngày ăn rau")
                 st.markdown("#### Tổng số ngày ăn rau theo nhóm")
@@ -578,7 +614,7 @@ elif page == "📊 Khảo sát":
             st.error(f"Không thể xử lí tệp: {exc}")
             st.caption("Kiểm tra tên sheet, hàng tiêu đề, tên cột và định dạng dữ liệu.")
     else:
-        st.info("Chưa tải tệp. Hãy chọn bảng khảo sát Excel hoặc CSV mẫu của Nhóm A.")
+        st.info("Chưa tải tệp. Hãy chọn bảng khảo sát Excel (như NHOM A1.xlsx) hoặc CSV mẫu của Nhóm A.")
 
 elif page == "📚 Kiến thức":
     heading("Kiến thức & sử dụng có trách nhiệm", "Hiểu công thức, giới hạn dữ liệu và vai trò AI trong quá trình phát triển.")
